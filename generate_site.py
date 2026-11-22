@@ -168,6 +168,7 @@ def generate_index_html(
     back_to_current: str | None = None,
     season_start: str | None = None,
     season_end: str | None = None,
+    last_finale: dict | None = None,
 ) -> str:
     """Generate the main rankings page."""
     # Rankings table rows
@@ -235,11 +236,41 @@ def generate_index_html(
             <a href="{back_to_current}" class="text-indigo-600 hover:text-indigo-800 text-sm">&larr; Nykyinen kausi</a>
         </nav>"""
 
+    # Highlight: finale of the most recently completed season
+    finale_html = ""
+    if last_finale:
+        fcomp = last_finale["comp"]
+        finfo = fcomp["info"]
+        medals = {1: "&#129351;", 2: "&#129352;", 3: "&#129353;"}
+        podium = "".join(
+            f'''
+                        <li class="flex items-center gap-2"><span class="text-xl">{medals[st["rank"]]}</span><span class="font-medium text-gray-900">{_html_escape(st["player"])}</span></li>'''
+            for st in sorted(fcomp.get("standings", []), key=lambda st: st["rank"])
+            if st["rank"] in medals
+        )
+        finale_html = f"""
+        <section class="mt-10">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Edellisen kauden finaali</h2>
+            <a href="seasons/{_html_escape(last_finale['slug'])}/competitions/{last_finale['comp_id']}.html"
+               class="block p-4 rounded-lg border border-yellow-300 bg-yellow-50 hover:shadow-md transition-all">
+                <div class="flex justify-between items-start gap-4">
+                    <div>
+                        <h3 class="font-semibold text-gray-900">&#127942; {_html_escape(finfo.get("name") or "")}</h3>
+                        <p class="text-sm text-gray-500 mt-1">{_html_escape(last_finale['season_name'])} &middot; {_fmt_date(_parse_fi_date(finfo.get("date")))}</p>
+                    </div>
+                    <span class="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full whitespace-nowrap">Kauden finaali</span>
+                </div>
+                <ul class="mt-3 space-y-1">{podium}
+                </ul>
+            </a>
+        </section>"""
+
     # Previous seasons section
     seasons_html = ""
     if archived_seasons:
         season_links = ""
-        for s in archived_seasons:
+        # config["seasons"] is appended chronologically; show newest first
+        for s in reversed(archived_seasons):
             season_links += f"""
                 <a href="seasons/{_html_escape(s['slug'])}/index.html"
                    class="block p-3 rounded-lg border border-gray-200 hover:border-indigo-300 hover:shadow-md transition-all">
@@ -300,7 +331,7 @@ def generate_index_html(
             <h2 class="text-xl font-semibold text-gray-800 mb-4">Kilpailut</h2>
             <div class="grid gap-3">{comp_list}
             </div>
-        </section>{seasons_html}
+        </section>{finale_html}{seasons_html}
     </div>
 </body>
 </html>"""
@@ -447,6 +478,22 @@ def generate_competition_html(comp_id: str, comp: dict, rankings: list[dict]) ->
 # ── Site generation ──────────────────────────────────────────────────────────
 
 
+def _find_last_finale(archived_seasons: list[dict]) -> dict | None:
+    """Return the season_finale competition of the most recently archived season, if any."""
+    if not archived_seasons:
+        return None
+    season = archived_seasons[-1]
+    season_file = DATA_DIR / "seasons" / season["slug"] / "competitions.json"
+    if not season_file.exists():
+        return None
+    season_db = json.loads(season_file.read_text(encoding="utf-8"))
+    finales = [(cid, c) for cid, c in season_db["competitions"].items() if c.get("season_finale")]
+    if not finales:
+        return None
+    comp_id, comp = max(finales, key=lambda x: _parse_fi_date(x[1]["info"].get("date")))
+    return {"season_name": season["name"], "slug": season["slug"], "comp_id": comp_id, "comp": comp}
+
+
 def generate_site(db: dict) -> None:
     """Generate all static HTML files from the database."""
     config = load_config()
@@ -462,6 +509,7 @@ def generate_site(db: dict) -> None:
     index_html = generate_index_html(
         rankings, db, season_name, archived_seasons=archived_seasons,
         season_start=config.get("season_start"), season_end=config.get("season_end"),
+        last_finale=_find_last_finale(archived_seasons),
     )
     (SITE_DIR / "index.html").write_text(index_html, encoding="utf-8")
 
