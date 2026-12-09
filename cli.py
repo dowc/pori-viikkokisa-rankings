@@ -8,6 +8,9 @@ Usage:
     pori run 1353 1354 --bucket B      # Scrape + generate + deploy in one go
     pori season list                   # Show all seasons
     pori season new "Syksy 2026"       # Archive current season, start new one
+    pori handicap set "Pelaaja" 0-1    # Set a player's handicap level for the current season
+    pori handicap remove "Pelaaja"     # Remove a player's handicap
+    pori handicap list                 # Show current season's handicaps
 """
 
 from __future__ import annotations
@@ -127,8 +130,12 @@ def cmd_season_new(args: argparse.Namespace) -> None:
     config["season_end"] = end.isoformat()
     save_config(config)
 
-    # Reset current season
-    save_db({"competitions": {}, "last_updated": None})
+    # Reset current season; carry handicaps over as the new season's starting point
+    # (the archived copy keeps the old season's values)
+    handicaps = load_db().get("handicaps", {})
+    save_db({"competitions": {}, "handicaps": handicaps, "last_updated": None})
+    if handicaps:
+        print(f"Carried over {len(handicaps)} handicap(s) to '{new_name}'")
 
     # Regenerate all sites
     print("Regenerating sites...")
@@ -213,6 +220,67 @@ def cmd_discover(args: argparse.Namespace) -> None:
         print(f"\nRun with --scrape to add them, or manually: pori scrape {ids}")
 
 
+def _known_players() -> set[str]:
+    """All player names seen in current and archived seasons' standings."""
+    import json
+    from generate_site import load_config, load_db, DATA_DIR
+
+    dbs = [load_db()]
+    for season in load_config().get("seasons", []):
+        f = DATA_DIR / "seasons" / season["slug"] / "competitions.json"
+        if f.exists():
+            dbs.append(json.loads(f.read_text(encoding="utf-8")))
+    return {
+        s["player"]
+        for db in dbs
+        for comp in db["competitions"].values()
+        for s in comp.get("standings", [])
+    }
+
+
+def cmd_handicap_set(args: argparse.Namespace) -> None:
+    from generate_site import load_db, save_db, generate_site, normalize_handicap, HANDICAP_LEVELS
+
+    level = normalize_handicap(args.level)
+    if level is None:
+        print(f"Error: '{args.level}' is not a valid level — use one of: {', '.join(HANDICAP_LEVELS)}",
+              file=sys.stderr)
+        sys.exit(1)
+    if args.player not in _known_players():
+        print(f"Warning: '{args.player}' hasn't played in any recorded competition "
+              "— check the spelling matches tspool.fi exactly")
+
+    db = load_db()
+    old = db.setdefault("handicaps", {}).get(args.player)
+    db["handicaps"][args.player] = level
+    save_db(db)
+    print(f"{args.player}: {old + ' -> ' if old else ''}{level}")
+    generate_site(db)
+
+
+def cmd_handicap_remove(args: argparse.Namespace) -> None:
+    from generate_site import load_db, save_db, generate_site
+
+    db = load_db()
+    if db.get("handicaps", {}).pop(args.player, None) is None:
+        print(f"Error: '{args.player}' has no handicap set", file=sys.stderr)
+        sys.exit(1)
+    save_db(db)
+    print(f"Removed handicap for {args.player}")
+    generate_site(db)
+
+
+def cmd_handicap_list(args: argparse.Namespace) -> None:
+    from generate_site import load_config, load_db, HANDICAP_LEVELS
+
+    handicaps = load_db().get("handicaps", {})
+    print(f"Tasoitukset — {load_config()['current_season']}")
+    if not handicaps:
+        print("  (none set)")
+    for player, level in sorted(handicaps.items(), key=lambda x: (HANDICAP_LEVELS.index(x[1]), x[0])):
+        print(f"  {level:>4}  {player}")
+
+
 def cmd_season_list(args: argparse.Namespace) -> None:
     """List all seasons."""
     from generate_site import load_config
@@ -278,7 +346,29 @@ def main() -> None:
     p_season_list = season_sub.add_parser("list", help="List all seasons")
     p_season_list.set_defaults(func=cmd_season_list)
 
-    args = parser.parse_args()
+    # handicap
+    p_handicap = sub.add_parser("handicap", help="Manage current season's player handicaps")
+    handicap_sub = p_handicap.add_subparsers(dest="handicap_command", required=True)
+
+    p_hc_set = handicap_sub.add_parser("set", help="Set a player's handicap level")
+    p_hc_set.add_argument("player", help="Player name exactly as on tspool.fi")
+    p_hc_set.add_argument("level", help="One of: -1, -1-0, 0, 0-1, 1, 1-2, 2")
+    p_hc_set.set_defaults(func=cmd_handicap_set)
+
+    p_hc_remove = handicap_sub.add_parser("remove", help="Remove a player's handicap")
+    p_hc_remove.add_argument("player", help="Player name")
+    p_hc_remove.set_defaults(func=cmd_handicap_remove)
+
+    p_hc_list = handicap_sub.add_parser("list", help="List current season's handicaps")
+    p_hc_list.set_defaults(func=cmd_handicap_list)
+
+    # "-1" / "-1-0" look like option flags to argparse; mark it as a positional value
+    argv = sys.argv[1:]
+    if (argv[:2] == ["handicap", "set"] and "--" not in argv
+            and any(a.startswith("-") and a[1:2].isdigit() for a in argv[2:])):
+        argv = argv[:2] + ["--"] + argv[2:]
+
+    args = parser.parse_args(argv)
     args.func(args)
 
 

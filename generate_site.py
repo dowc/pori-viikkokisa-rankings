@@ -70,6 +70,23 @@ def save_config(config: dict) -> None:
 # ── Database ─────────────────────────────────────────────────────────────────
 
 
+# Handicap levels, lowest to highest. Stored in data as these ASCII keys.
+HANDICAP_LEVELS = ["-1", "-1-0", "0", "0-1", "1", "1-2", "2"]
+
+
+def normalize_handicap(value: str) -> str | None:
+    """Map user input (hyphens, en dashes, minus signs, spaces) to a HANDICAP_LEVELS key."""
+    v = value.strip().replace(" ", "").replace("\u2013", "-").replace("\u2212", "-")
+    return v if v in HANDICAP_LEVELS else None
+
+
+def fmt_handicap(level: str) -> str:
+    """Display form: '-1-0' -> '−1–0', '0-1' -> '0–1'."""
+    neg = level.startswith("-")
+    body = level[1:] if neg else level
+    return ("&minus;" if neg else "") + body.replace("-", "&ndash;")
+
+
 def load_db() -> dict:
     if DATA_FILE.exists():
         return json.loads(DATA_FILE.read_text(encoding="utf-8"))
@@ -236,6 +253,13 @@ def generate_index_html(
             <a href="{back_to_current}" class="text-indigo-600 hover:text-indigo-800 text-sm">&larr; Nykyinen kausi</a>
         </nav>"""
 
+    # Empty ranking table (e.g. new season before the first weekly)
+    if not ranking_rows:
+        msg = (f"Kausi alkaa {_fmt_date(season_start)} &mdash; ei vielä tuloksia."
+               if season_start else "Ei vielä tuloksia.")
+        ranking_rows = f"""
+                <tr><td colspan="8" class="py-6 px-4 text-center text-gray-500">{msg}</td></tr>"""
+
     # Highlight: finale of the most recently completed season
     finale_html = ""
     if last_finale:
@@ -332,6 +356,50 @@ def generate_index_html(
             <div class="grid gap-3">{comp_list}
             </div>
         </section>{finale_html}{seasons_html}
+    </div>
+</body>
+</html>"""
+
+
+def generate_handicaps_html(db: dict, season_name: str) -> str:
+    """Separate page listing each player's handicap, smallest level first."""
+    handicaps: dict[str, str] = db.get("handicaps", {})
+    rows = ""
+    # Smallest handicap first, then alphabetically within the same level
+    for name, level in sorted(handicaps.items(), key=lambda x: (HANDICAP_LEVELS.index(x[1]), x[0].lower())):
+        rows += f"""
+                    <tr class="border-b border-gray-100 last:border-0 hover:bg-gray-50">
+                        <td class="py-3 px-4 font-medium text-gray-900">{_html_escape(name)}</td>
+                        <td class="py-3 px-4 text-center font-bold text-indigo-600 whitespace-nowrap">{fmt_handicap(level)}</td>
+                    </tr>"""
+    escaped_season = _html_escape(season_name)
+    return f"""<!DOCTYPE html>
+<html lang="fi">
+<head>
+    {TAILWIND_HEAD}
+    <title>Tasoitukset - {escaped_season}</title>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div class="max-w-5xl mx-auto px-4 py-8">
+        <nav class="mb-6">
+            <a href="index.html" class="text-indigo-600 hover:text-indigo-800 text-sm">&larr; Ranking</a>
+        </nav>
+        <header class="mb-8">
+            <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Tasoitukset - {escaped_season}</h1>
+            <p class="text-gray-500 mt-1">{len(handicaps)} pelaajaa &middot; Päivitetty {_fmt_date(db.get('last_updated'))}</p>
+        </header>
+        <section class="bg-white rounded-xl shadow-sm overflow-x-auto max-w-xl">
+            <table class="w-full">
+                <thead>
+                    <tr class="bg-gray-50 text-left text-sm text-gray-500 uppercase tracking-wider">
+                        <th class="py-3 px-4">Pelaaja</th>
+                        <th class="py-3 px-4 text-center w-28">Tasoitus</th>
+                    </tr>
+                </thead>
+                <tbody>{rows}
+                </tbody>
+            </table>
+        </section>
     </div>
 </body>
 </html>"""
@@ -512,6 +580,8 @@ def generate_site(db: dict) -> None:
         last_finale=_find_last_finale(archived_seasons),
     )
     (SITE_DIR / "index.html").write_text(index_html, encoding="utf-8")
+    if db.get("handicaps"):
+        (SITE_DIR / "tasoitukset.html").write_text(generate_handicaps_html(db, season_name), encoding="utf-8")
 
     # Per-competition pages
     for comp_id, comp in db["competitions"].items():
@@ -537,6 +607,9 @@ def generate_site(db: dict) -> None:
             back_to_current="../../index.html",
         )
         (season_site_dir / "index.html").write_text(season_index, encoding="utf-8")
+        if season_db.get("handicaps"):
+            (season_site_dir / "tasoitukset.html").write_text(
+                generate_handicaps_html(season_db, season["name"]), encoding="utf-8")
 
         for comp_id, comp in season_db["competitions"].items():
             comp_html = generate_competition_html(comp_id, comp, season_rankings)

@@ -43,6 +43,19 @@ uv run pori season list
 uv run pori season new "Syksy 2026" --start 2026-07-07   # archive current, start new (end date = 16th weekly competition, start + 15 weeks)
 ```
 
+### Handicaps
+
+Handicaps are set manually per season and stored in `data/competitions.json` under `"handicaps"`.
+They are archived with the season, and `season new` carries them over as the next season's starting values.
+
+```bash
+aws s3 sync s3://MY-BUCKET/data/ data/          # always start from the live data
+uv run pori handicap set "Janne Sallinen" 0-1   # levels: -1, -1-0, 0, 0-1, 1, 1-2, 2; name exactly as on tspool.fi
+uv run pori handicap remove "Janne Sallinen"
+uv run pori handicap list
+uv run pori deploy MY-BUCKET                    # deploy right away, before the next scheduled run
+```
+
 ### View the site locally
 
 ```bash
