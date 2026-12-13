@@ -388,6 +388,35 @@ def generate_handicaps_html(db: dict, season_name: str) -> str:
             <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Tasoitukset - {escaped_season}</h1>
             <p class="text-gray-500 mt-1">{len(handicaps)} pelaajaa &middot; Päivitetty {_fmt_date(db.get('last_updated'))}</p>
         </header>
+        <section class="bg-white rounded-xl shadow-sm p-4 sm:p-6 mb-8 max-w-3xl text-gray-700 space-y-3">
+            <h2 class="text-lg font-semibold text-gray-900">Tasoitusohjeet</h2>
+            <p>Tavallisten &minus;1, 0, 1, 2 tasoitusten lisäksi käytössä liukuvat/vaihtuvat tasoitukset (&minus;1&ndash;0, 0&ndash;1, 1&ndash;2). Liukuvalla tasoituksella pelaavan lähtötilanne riippuu vastustajan tasoituksesta:</p>
+            <ul class="list-disc pl-6 space-y-1">
+                <li>Pienempää tasoitusta vastaan peli aloitetaan isommasta lukemasta.</li>
+                <li>Isompaa tasoitusta vastaan peli aloitetaan pienemmästä lukemasta.</li>
+                <li>Jos vastakkain on sama liukuva tasoitus, peli aloitetaan isommalla lukemalla (esim. 0&ndash;1 vs 0&ndash;1 &rarr; 1&ndash;1).</li>
+            </ul>
+            <div>
+                <p class="font-medium text-gray-900">Esimerkkejä lähtötilanteista:</p>
+                <table class="mt-2 text-sm border border-gray-200 rounded-lg overflow-hidden">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-500 uppercase tracking-wider text-xs">
+                            <th class="py-2 px-3">Pelaaja A</th><th class="py-2 px-3">Pelaaja B</th><th class="py-2 px-3">Lähtötilanne</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="border-b border-gray-100 last:border-0"><td class="py-2 px-3 text-center">&minus;1</td><td class="py-2 px-3 text-center">0&ndash;1</td><td class="py-2 px-3 text-center font-bold text-indigo-600">&minus;1&ndash;1</td></tr>
+                        <tr class="border-b border-gray-100 last:border-0"><td class="py-2 px-3 text-center">&minus;1&ndash;0</td><td class="py-2 px-3 text-center">1</td><td class="py-2 px-3 text-center font-bold text-indigo-600">&minus;1&ndash;1</td></tr>
+                        <tr class="border-b border-gray-100 last:border-0"><td class="py-2 px-3 text-center">&minus;1&ndash;0</td><td class="py-2 px-3 text-center">0&ndash;1</td><td class="py-2 px-3 text-center font-bold text-indigo-600">&minus;1&ndash;1</td></tr>
+                        <tr class="border-b border-gray-100 last:border-0"><td class="py-2 px-3 text-center">0&ndash;1</td><td class="py-2 px-3 text-center">1&ndash;2</td><td class="py-2 px-3 text-center font-bold text-indigo-600">0&ndash;2</td></tr>
+                        <tr class="border-b border-gray-100 last:border-0"><td class="py-2 px-3 text-center">&minus;1&ndash;0</td><td class="py-2 px-3 text-center">1&ndash;2</td><td class="py-2 px-3 text-center font-bold text-indigo-600">&minus;1&ndash;2</td></tr>
+                        <tr class="border-b border-gray-100 last:border-0"><td class="py-2 px-3 text-center">0&ndash;1</td><td class="py-2 px-3 text-center">0&ndash;1</td><td class="py-2 px-3 text-center font-bold text-indigo-600">1&ndash;1</td></tr>
+                        <tr class="border-b border-gray-100 last:border-0"><td class="py-2 px-3 text-center">1&ndash;2</td><td class="py-2 px-3 text-center">1&ndash;2</td><td class="py-2 px-3 text-center font-bold text-indigo-600">2&ndash;2</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-sm text-gray-500">Tasoituksia seurataan ja niitä päivitetään kauden aikana pelaajien tulosten ja palautteen perusteella. Uudet pelaajat lisätään listalle, kun he osallistuvat kilpailuihin.</p>
+        </section>
         <section class="bg-white rounded-xl shadow-sm overflow-x-auto max-w-xl">
             <table class="w-full">
                 <thead>
