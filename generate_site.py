@@ -253,6 +253,12 @@ def generate_index_html(
             <a href="{back_to_current}" class="text-indigo-600 hover:text-indigo-800 text-sm">&larr; Nykyinen kausi</a>
         </nav>"""
 
+    # Link to the separate handicaps page (only when the season has handicaps)
+    handicaps_link = (
+        ' &middot; <a href="tasoitukset.html" class="text-indigo-600 hover:text-indigo-800 font-medium">Tasoitukset &rarr;</a>'
+        if db.get("handicaps") else ""
+    )
+
     # Empty ranking table (e.g. new season before the first weekly)
     if not ranking_rows:
         msg = (f"Kausi alkaa {_fmt_date(season_start)} &mdash; ei vielä tuloksia."
@@ -319,7 +325,7 @@ def generate_index_html(
     <div class="max-w-5xl mx-auto px-4 py-8">{nav_html}
         <header class="mb-8">
             <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Pori Viikkokisa Ranking - {escaped_season}</h1>
-            <p class="text-gray-500 mt-1">Porin Viikkokisat{(" &middot; Kausi alkaa " + _fmt_date(season_start)) if season_start else ""}{(" &middot; Kausi päättyy " + _fmt_date(season_end)) if season_end else ""} &middot; Päivitetty {_fmt_date(db.get('last_updated'))}</p>
+            <p class="text-gray-500 mt-1">Porin Viikkokisat{(" &middot; Kausi alkaa " + _fmt_date(season_start)) if season_start else ""}{(" &middot; Kausi päättyy " + _fmt_date(season_end)) if season_end else ""} &middot; Päivitetty {_fmt_date(db.get('last_updated'))}{handicaps_link}</p>
         </header>
 
         <section class="mb-10">
