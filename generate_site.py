@@ -361,7 +361,7 @@ def generate_index_html(
 </html>"""
 
 
-def generate_handicaps_html(db: dict, season_name: str) -> str:
+def generate_handicaps_html(db: dict, season_name: str, back_to_current: str | None = None) -> str:
     """Separate page listing each player's handicap, smallest level first."""
     handicaps: dict[str, str] = db.get("handicaps", {})
     rows = ""
@@ -373,6 +373,14 @@ def generate_handicaps_html(db: dict, season_name: str) -> str:
                         <td class="py-3 px-4 text-center font-bold text-indigo-600 whitespace-nowrap">{fmt_handicap(level)}</td>
                     </tr>"""
     escaped_season = _html_escape(season_name)
+    link_cls = "text-indigo-600 hover:text-indigo-800 text-sm"
+    if back_to_current:
+        # Archived season: back to that season's ranking, and to the active season
+        nav_links = (f'<a href="index.html" class="{link_cls}">&larr; {escaped_season} ranking</a>'
+                     f'<span class="text-gray-300 mx-2">|</span>'
+                     f'<a href="{back_to_current}" class="{link_cls}">Nykyinen kausi &rarr;</a>')
+    else:
+        nav_links = f'<a href="index.html" class="{link_cls}">&larr; Nykyinen kausi</a>'
     return f"""<!DOCTYPE html>
 <html lang="fi">
 <head>
@@ -382,7 +390,7 @@ def generate_handicaps_html(db: dict, season_name: str) -> str:
 <body class="bg-gray-50 min-h-screen">
     <div class="max-w-5xl mx-auto px-4 py-8">
         <nav class="mb-6">
-            <a href="index.html" class="text-indigo-600 hover:text-indigo-800 text-sm">&larr; Ranking</a>
+            {nav_links}
         </nav>
         <header class="mb-8">
             <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Tasoitukset - {escaped_season}</h1>
@@ -638,7 +646,8 @@ def generate_site(db: dict) -> None:
         (season_site_dir / "index.html").write_text(season_index, encoding="utf-8")
         if season_db.get("handicaps"):
             (season_site_dir / "tasoitukset.html").write_text(
-                generate_handicaps_html(season_db, season["name"]), encoding="utf-8")
+                generate_handicaps_html(season_db, season["name"], back_to_current="../../index.html"),
+                encoding="utf-8")
 
         for comp_id, comp in season_db["competitions"].items():
             comp_html = generate_competition_html(comp_id, comp, season_rankings)
